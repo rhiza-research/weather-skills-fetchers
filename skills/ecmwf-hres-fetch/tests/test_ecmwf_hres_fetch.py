@@ -390,3 +390,25 @@ def test_variables_match_open_data_catalog(mod):
     req = mod._build_request("2026-10-15", 0, ["t"], "pl", mod.PRESSURE_LEVELS, [0])
     assert "600" in req["levelist"]
     assert {"1000", "50"} <= set(req["levelist"])
+
+
+def test_gust_decoded_as_fg10_becomes_gust10_without_step_0(mod, monkeypatch, tmp_path):
+    # cfgrib names Open Data's 10fg `fg10`; its step-0 field is all zeros.
+    import numpy as np
+    import xarray as xr
+
+    def grib(path):
+        ds = _grib_like_t2m().rename(t2m="fg10")
+        ds["fg10"] = ds["fg10"].copy(data=ds["fg10"].values * 0 + [[[0.0]], [[12.0]], [[15.0]]])
+        ds["fg10"].attrs = {"units": "m s**-1"}
+        return ds
+
+    _fake_opendata(monkeypatch, lambda source, request, target: None)
+    monkeypatch.setattr(mod, "_open_grib", grib)
+    out = tmp_path / "hres.zarr"
+    run_skill(
+        mod.fetch, "--date", "2026-02-15", "--bbox", "5/34/-5/42", "-v", "gust10", "-o", str(out)
+    )
+    gust = xr.open_zarr(out)["gust10"].isel(latitude=0, longitude=0).values
+    assert np.isnan(gust[0])
+    assert gust[1:].tolist() == [12.0, 15.0]
