@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires Python 3.12 and uv. Reads private NetCDF from Azure Blob italynorthdata/data/live_forecasts/downscaled_models via adlfs. Requires AZURE_STORAGE_SAS_TOKEN (a read SAS with list and read, sp=rl).
 allowed-tools: Bash(uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py *)
 metadata:
-  version: "0.0.7"
+  version: "0.0.8"
   catalog-group: fetchers
   variables: "precip"
   required-env: "AZURE_STORAGE_SAS_TOKEN"
@@ -27,7 +27,7 @@ uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py [--source SUBFOLDER] [--date YYYY-MM
 
 ### Arguments
 - `--source` — subfolder of `downscaled_models/` to read: its full name, or a substring that matches only one. Default: `aurora`. `ifs` holds the IFS forecast downscaled the same way. Each subfolder has its own inits, models and checkpoints, so `--probe-latest` and the defaults are worked out per `--source`. An unknown subfolder exits 1 and lists the ones there.
-- `--model` — model folder name, or a substring that matches one. Default: the `default` row of `MODELS_LIVE.md` (see Notes) for `--source`, which also fills `--checkpoint` and `--target` when they are not passed; a source with no `default` row exits 1 and lists its rows. The short names `diffusion`, `flow-matching` and `unet` match folders starting `model_diffusion_`, `model_flow_matching_` or `model_unet_`; where several variants run side by side they match more than one folder, and a `--checkpoint` that only one of them has picks it; otherwise the skill exits 1, so pass the args of a `MODELS_LIVE.md` row instead. `bilinear` reads the bilinear-interpolation baseline, which has no checkpoint level.
+- `--model` — model folder name, or a substring that matches one. Default: the `default` row of `MODELS_LIVE.md` (see Notes) for `--source`, which also fills `--checkpoint` and `--target` when they are not passed; a source with no `default` row exits 1 and lists its rows. The short names `diffusion`, `flow-matching` and `unet` match folders starting `model_diffusion_`, `model_flow_matching_` or `model_unet_`; where several variants run side by side they match more than one folder, and a `--checkpoint` that only one of them has picks it, else the one a `MODELS_LIVE.md` row of `--source` names, with a warning that names the others; otherwise the skill exits 1, so pass the args of a `MODELS_LIVE.md` row instead. A full folder name as `--model` always picks that folder. `bilinear` reads the bilinear-interpolation baseline, which has no checkpoint level.
 - `--target` — which precipitation of the source forecast was downscaled: a target folder name as `--list` prints it, or a substring of one such as `imerg` (Aurora's IMERG-trained precipitation) or `era5` (Aurora's ERA5-trained precipitation). Default: the only target folder the checkpoint has, else `imerg`. A value that matches none or several exits 1 and lists what the checkpoint has.
 - `--members` — fetch the individual members instead of the ensemble mean. A model with one field (UNet, bilinear) exits 1.
 - `--checkpoint` — substring of the checkpoint folder. When an init has several and this is omitted, the skill keeps the one later inits carry on running and warns; if that does not settle it, it exits 1 and lists them.

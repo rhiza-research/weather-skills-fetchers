@@ -1,7 +1,7 @@
 # /// script
 # requires-python = ">=3.12,<3.13"
 # dependencies = [
-#   "weather-skills-core>=0.4.0",
+#   "weather-skills-core>=0.4.2",
 #   "dynamical-catalog==1.0.1",
 #   "pandas",
 # ]
@@ -26,7 +26,7 @@ from weather_skills_core.units import (
 )
 
 # Auto-populated by the version-bump CI workflow. Do not edit manually.
-_SKILL_VERSION = "0.0.22"
+_SKILL_VERSION = "0.0.23"
 
 # Forecast bookkeeping / CRS scalar coords dropped from the standard output.
 _DROP_COORDS = (
@@ -743,7 +743,16 @@ def fetch(
     else:
         out = stamp_data_interval(out, dim="step" if is_forecast else None)
     # Any remaining period totals in mm become mm day-1 rates.
-    return precip_amounts_to_rates(out, deaccumulate=False)
+    out = precip_amounts_to_rates(out, deaccumulate=False)
+    # Rainfall is written as `precip`, whichever catalog field it came from.
+    for name in (
+        "precipitation_surface",
+        "total_precipitation_surface",
+        "total_precipitation_run_total_surface",
+    ):
+        if name in out.data_vars:
+            return out.rename({name: "precip"})
+    return out
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@
 #
 # Usage:
 #   tools/run_with_local_core.sh skills/difference/scripts/difference.py --help
-#   tools/run_with_local_core.sh skills/chirps-fetch/scripts/fetch.py --start-time 2026-01-01 --end-time 2026-01-02 -o /tmp/out.zarr
+#   tools/run_with_local_core.sh skills/dynamical-fetch/scripts/fetch.py --dataset ucsb-chc-chirps-analysis-final --start-time 2026-01-01 --end-time 2026-01-02 -o /tmp/out.zarr
 #
 # Override the core path with WEATHER_SKILLS_CORE=/path/to/weather-skills-core.
 #

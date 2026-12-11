@@ -1,7 +1,7 @@
 # /// script
 # requires-python = ">=3.12,<3.13"
 # dependencies = [
-#   "weather-skills-core>=0.4.0",
+#   "weather-skills-core>=0.4.2",
 #   "adlfs",
 #   "h5netcdf",
 #   "h5py",
@@ -26,7 +26,7 @@ from weather_skills_core.units import (
 )
 
 # Auto-populated by the version-bump CI workflow. Do not edit manually.
-_SKILL_VERSION = "0.0.7"
+_SKILL_VERSION = "0.0.8"
 
 _ACCOUNT = "italynorthdata"
 _CONTAINER = "data"
@@ -231,6 +231,9 @@ def fetch(
             folders = [
                 f for f in folders if any(checkpoint in c for c in ls(f"{root}/{init}/{f}"))
             ] or folders
+        if len(folders) > 1 and model in _MODELS:
+            # Variants of one model run side by side; MODELS_LIVE.md lists the published one.
+            folders = [f for f in folders if f in live_models] or folders
         if len(folders) > 1:
             raise DataError(
                 f"init {init} under az://{_ACCOUNT}/{root}/ has {len(folders)} model folders "
@@ -254,6 +257,18 @@ def fetch(
             return ds["precip_24h"].squeeze("time", drop=True).load()
 
     live = fs.cat_file(f"{_BASE}/{_LIVE_MD}").decode() if _LIVE_MD in base else ""
+    lines = [line.strip().strip("|") for line in live.splitlines() if line.startswith("|")]
+    header = [c.strip() for c in lines[0].split("|")] if lines else []
+    rows = [
+        dict(zip(header, (c.strip() for c in line.split("|")), strict=False)) for line in lines[2:]
+    ]
+    args_col = next((h for h in header if "args" in h), "")
+    # The --model folder of each MODELS_LIVE.md row for --source.
+    live_models = []
+    for r in rows:
+        if r.get("source", "").split(" ")[0] == source:
+            tokens = r.get(args_col, "").replace("`", " ").split()
+            live_models += [b for a, b in zip(tokens, tokens[1:], strict=False) if a == "--model"]
     all_inits = [i for i in ls(root) if _INIT_RE.fullmatch(i)]
     if list_:
         # One call shows every name --source, --model, --checkpoint and --target accept.
@@ -278,12 +293,6 @@ def fetch(
         return
     if model is None:
         # The default row's args fill whatever was not passed.
-        lines = [line.strip().strip("|") for line in live.splitlines() if line.startswith("|")]
-        header = [c.strip() for c in lines[0].split("|")] if lines else []
-        rows = [
-            dict(zip(header, (c.strip() for c in line.split("|")), strict=False))
-            for line in lines[2:]
-        ]
         row = next(
             (
                 r
@@ -292,7 +301,6 @@ def fetch(
             ),
             None,
         )
-        args_col = next((h for h in header if "args" in h), "")
         found = re.search(r"`([^`]*)`", row.get(args_col, "")) if row else None
         if found is None and live:
             listed = [
@@ -379,6 +387,13 @@ def fetch(
         )
     (ckpt,) = ckpts
     print(f"Checkpoint: {ckpt or 'none'}", file=sys.stderr)
+    others = [f for f in model_folders(init) if f != model_folder]
+    if others:
+        print(
+            f"WARNING: init {init} also has {', '.join(others)} for --model {model}. "
+            f"Using {model_folder}; pass the full folder name as --model to read another.",
+            file=sys.stderr,
+        )
     # Comparing setups is allowed, but say when this init is not on the live one.
     for newest in reversed(all_inits):
         newest_ckpts = checkpoints(newest)[1]
