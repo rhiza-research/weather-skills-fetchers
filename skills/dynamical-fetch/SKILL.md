@@ -1,11 +1,11 @@
 ---
 name: dynamical-fetch
-description: "Fetch a forecast or analysis from the dynamical.org catalog (GFS, GEFS, ECMWF IFS-ENS and AIFS, Google WeatherNext 2 and 3, ICON-EU, MRMS, IMERG, CHIRPS) for an init date or date range over a region, as a weather-skills Zarr. No credentials needed. Use it first for any of these products."
+description: "Fetch a forecast or analysis from the dynamical.org catalog (GFS, GEFS, ECMWF IFS-ENS, IFS SUBS, AIFS, Google WeatherNext 2 and 3, ICON-EU, MRMS, IMERG, CHIRPS) for an init date or date range over a region, as a weather-skills Zarr. No credentials needed. Use it first for any of these products."
 license: MIT
 compatibility: Requires Python 3.12 and uv. Reads public Zarr from the dynamical.org open catalog (AWS Open Data) over HTTPS via the dynamical-catalog library; no credentials required.
 allowed-tools: Bash(uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py *)
 metadata:
-  version: "0.0.23"
+  version: "0.0.24"
   catalog-group: fetchers
   variables: "precip temperature_2m temperature_850hpa geopotential_height_500hpa"
 ---
@@ -40,7 +40,7 @@ uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py --dataset ID --list-variables
 | `ecmwf-ifs-ens-forecast-6-day-0-25-degree-virtual` ★ | 0.25° | 51 | 6 days | 2024-04-01 |
 | `ecmwf-ifs-ens-forecast-15-day-0-1-degree-virtual` ★ | 0.1° | 51 | 15 days | 2026-10-21 |
 | `ecmwf-ifs-ens-forecast-6-day-0-1-degree-virtual` ★ | 0.1° | 51 | 6 days | 2026-10-21 |
-| `ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree`, `ecmwf-ifs-ens-forecast-46-day-6-hourly-1-5-degree` | 1.5° | 101 | 46 days | 2026-01-01 (earlier inits: ecmwf-fetch) |
+| `ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree`, `ecmwf-ifs-subs-forecast-46-day-6-hourly-1-5-degree` | 1.5° | 101 | 46 days | 2023-06-28 (earlier inits: ecmwf-fetch) |
 | `ecmwf-aifs-ens-forecast`, `ecmwf-aifs-ens-forecast-virtual` ★ | 0.25° | 51 | 15 days | 2025-07-02 |
 | `ecmwf-aifs-single-forecast`, `ecmwf-aifs-single-forecast-virtual` ★ | 0.25° | 1 | 15 days | 2024-04-01 |
 | `noaa-gefs-forecast-35-day` | 0.25° to 10 days, then 0.5° | 31 | 35 days | 2020-10-01 |
@@ -92,7 +92,7 @@ An init or day before a dataset's first one exits 1.
 
 ### Example
 ```bash
-uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py --dataset ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree \
+uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py --dataset ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree \
   --date 2026-10-12 --bbox 5.5/33.5/-5/42.5 -v precip -o ecmwf_s2s_kenya.zarr
 ```
 Writes 101-member daily precip rates for 46 days over Kenya.

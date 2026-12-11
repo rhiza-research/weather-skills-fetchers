@@ -26,7 +26,7 @@ from weather_skills_core.units import (
 )
 
 # Auto-populated by the version-bump CI workflow. Do not edit manually.
-_SKILL_VERSION = "0.0.23"
+_SKILL_VERSION = "0.0.24"
 
 # Forecast bookkeeping / CRS scalar coords dropped from the standard output.
 _DROP_COORDS = (
@@ -537,7 +537,7 @@ def fetch(
 
     # Catalog averaged fields (precip, 46-day daily means) are labelled at the END
     # of their interval, so lead 0 is all-NaN. When every selected field is NaN
-    # there (same rule as ecmwf-fetch), drop lead 0 and relabel each remaining
+    # there, drop lead 0 and relabel each remaining
     # step to the previous step value: step = interval start. Using the previous
     # value (not a fixed spacing) stays correct for GEFS 3 h -> 6 h leads.
     # Instant fields (t2m on GEFS, winds, pressure levels) keep lead 0.

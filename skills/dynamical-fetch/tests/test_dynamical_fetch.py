@@ -337,7 +337,7 @@ def test_merge_pressure_group_renames_vertical(mod):
 
     with patch.dict("sys.modules", {"dynamical_catalog": _Catalog}):
         merged = mod._merge_pressure_if_needed(
-            root, "ecmwf-ifs-ens-forecast-46-day-daily-1-5-degree", ["t"]
+            root, "ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree", ["t"]
         )
     assert "temperature" in merged
     assert "vertical" in merged.dims
