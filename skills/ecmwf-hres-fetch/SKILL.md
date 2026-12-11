@@ -41,12 +41,12 @@ uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py --probe-latest
 - Dims `(step, latitude, longitude)`, plus `vertical` (hPa) for pressure-level fields. Scalar `time` is the init.
 - `precip` (total precipitation) is a rate in `mm day-1` over `[step, next step)`, labelled at the interval start (`step=0` is 0–3 h). The last lead has no interval, so it is dropped — for every field when `precip` is in the request.
 - `t2m`, `d2m`, `skt`, `t` are `degree_Celsius`; `gh` is metres; other units as published.
-- 06/18 runs, and 00/12 runs cut to 144 h or less, stamp `data_interval = 3 hour`. Longer 00/12 runs, whose spacing changes at 144 h, get `step_bounds`: each step covers `[step, next lead)` for every field, so a daily bin over `step` holds the samples labelled in that day. `gust10` (a maximum over the hour or 6 hours ending at its step) and the cumulative radiation fields keep their native meaning, which does not match those bounds. Stamped `weather_skills_source=ecmwf-hres`.
+- 06/18 runs, and 00/12 runs cut to 144 h or less, stamp `data_interval = 3 hour`. Longer 00/12 runs, whose spacing changes at 144 h, get `step_bounds`: each step covers `[step, next lead)` for every field, so a daily bin over `step` holds the samples labelled in that day. `gust10` and the cumulative radiation fields keep their native meaning, which does not match those bounds. Stamped `weather_skills_source=ecmwf-hres`.
 
 ### Notes
 - Under load either source answers `503 Slow Down`. Each source gets one attempt, with no waiting; if every source is rate-limiting the skill exits saying so. Fetch one init at a time and try again in a few minutes.
 - `ssrd`, `strd`, `str`, `ttr` stay cumulative since init (J m-2); deaccumulate them for a rate.
-- `gust10` is the maximum 10 m gust over the hour ending at each step to 90 h, and over the 6 hours ending at each step from 150 h. Open Data has no gust forecast at step 0 (NaN) or from 93 to 144 h: a `gust10`-only fetch skips those leads, and with other fields they are NaN. 06/18 runs therefore have gusts to 90 h only.
+- `gust10` is the maximum 10 m gust over the hour before each step up to 90 h, and over the 6 hours before each step from 150 h. Step 0 is NaN. Open Data has no gusts at 93–144 h: a `gust10`-only fetch leaves those steps out, and with other fields they are NaN. So 06/18 runs have gusts to 90 h only.
 - `tcwv` is water vapour only; `mucape` is most-unstable CAPE (Open Data has no plain `cape`).
 - An init or run that neither source has exits 1. New runs publish about 6–9 h after their init hour.
 
