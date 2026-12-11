@@ -146,8 +146,13 @@ def _resolve_variables(requested, data_vars, dataset: str):
             continue
         missing.append(token)
     if missing:
+        # Catalog precip names differ between datasets; `precip` resolves to this one's.
+        hint = ""
+        if "precip" not in requested and any("precip" in t for t in missing):
+            hint = "Use -v precip for this dataset's precipitation.\n"
         raise UsageError(
             f"variable(s) not in {dataset}: {', '.join(missing)}.\n"
+            f"{hint}"
             f"Available: {', '.join(sorted(data_vars))}\n"
             "Run with --list-variables to see them with units and pressure levels."
         )
