@@ -811,6 +811,15 @@ def test_member_out_of_range_exits_2(tmp_path, mod, fetch, member):
     assert exc.value.code == 2
 
 
+@pytest.mark.parametrize("second", ["0", "-3"])
+def test_member_repeated_exits_2(tmp_path, mod, fetch, second):
+    with pytest.raises(SystemExit) as exc:
+        _fetch_ensemble(
+            tmp_path, mod, fetch, "-v", "temperature_2m", "--member", "0", "--member", second
+        )
+    assert exc.value.code == 2
+
+
 def test_member_on_a_dataset_without_members_exits_2(tmp_path, mod, fetch):
     with pytest.raises(SystemExit) as exc:
         _fetch_forecast(tmp_path, mod, fetch, _end_labelled_forecast_ds(), "--member", "0")
