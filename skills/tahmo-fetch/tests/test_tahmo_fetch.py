@@ -1156,3 +1156,68 @@ def test_gold_stations_range_outside_store_exits_1(tmp_path, mod, fetch):
             str(tmp_path / "out.zarr"),
         )
     assert exc.value.code == 1
+
+
+def test_fetch_raw_retries_transient_errors(mod):
+    api = MagicMock()
+    api.getRawData.side_effect = [Exception("Client.Timeout exceeded"), "ok"]
+    with patch.object(mod.time, "sleep") as sleep:
+        assert mod._fetch_raw(api, "TA00001", "2026-01-01", "2026-01-02") == "ok"
+    sleep.assert_called_once_with(2)
+
+
+def test_fetch_raw_gives_up_after_the_retries(mod):
+    api = MagicMock()
+    api.getRawData.side_effect = Exception("Client.Timeout exceeded")
+    with patch.object(mod.time, "sleep"), pytest.raises(Exception, match="Timeout"):
+        mod._fetch_raw(api, "TA00001", "2026-01-01", "2026-01-02")
+    assert api.getRawData.call_count == 4
+
+
+def test_fetch_raw_does_not_retry_other_errors(mod):
+    api = MagicMock()
+    api.getRawData.side_effect = Exception("station not found")
+    with patch.object(mod.time, "sleep") as sleep, pytest.raises(Exception, match="not found"):
+        mod._fetch_raw(api, "TA00001", "2026-01-01", "2026-01-02")
+    sleep.assert_not_called()
+
+
+def _timeout(*_args, **_kwargs):
+    raise Exception("Client.Timeout exceeded while awaiting headers")
+
+
+def test_probe_latest_says_tahmo_is_down_when_every_station_times_out(capsys, mod, fetch):
+    api = MagicMock()
+    api.getRawData.side_effect = _timeout
+    with (
+        patch.object(mod, "_ensure_setup", side_effect=_fake_setup(api, _stations())),
+        patch.object(mod.time, "sleep"),
+        pytest.raises(SystemExit) as exc,
+    ):
+        run_skill(fetch, "--probe-latest", "--station", "TA00001", "--workers", "1")
+    assert exc.value.code == 1
+    err = capsys.readouterr().err
+    assert "TAHMO API is not responding" in err
+    assert "no recent complete days" not in err
+
+
+def test_fetch_says_tahmo_is_down_when_every_station_times_out(tmp_path, capsys, mod, fetch):
+    api = MagicMock()
+    api.getRawData.side_effect = _timeout
+    with (
+        patch.dict(os.environ, {"TAHMO_API_USERNAME": "user", "TAHMO_API_PASSWORD": "pass"}),
+        patch.object(mod, "_ensure_setup", side_effect=_fake_setup(api, _stations())),
+        patch.object(mod.time, "sleep"),
+        pytest.raises(SystemExit) as exc,
+    ):
+        run_skill(
+            fetch,
+            "--daily",
+            "--start-time", "2026-01-01",
+            "--end-time", "2026-01-01",
+            "--station", "TA00001",
+            "--station", "TA00002",
+            "-o", str(tmp_path / "out.zarr"),
+        )  # fmt: skip
+    assert exc.value.code == 1
+    assert "TAHMO API is not responding" in capsys.readouterr().err
