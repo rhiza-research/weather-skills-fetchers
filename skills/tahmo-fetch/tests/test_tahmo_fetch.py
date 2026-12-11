@@ -456,6 +456,27 @@ def test_repeated_station_id_is_fetched_once(tmp_path, mod, fetch):
     assert list(xr.open_zarr(tmp_path / "out.zarr")["station_id"].values) == ["TA00001"]
 
 
+def test_station_mode_without_variable_writes_daily_values(tmp_path, mod, fetch):
+    daily = pd.DataFrame(
+        {"precip": [1.5], "station_id": "TA00001"},
+        index=pd.DatetimeIndex(["2026-01-01"], name="time"),
+    )
+    with (
+        patch.dict(os.environ, {"TAHMO_API_USERNAME": "user", "TAHMO_API_PASSWORD": "pass"}),
+        patch.object(mod, "_ensure_setup", side_effect=_fake_setup(MagicMock(), _stations())),
+        patch.object(mod, "_station_frame", return_value=daily) as station_frame,
+    ):
+        run_skill(
+            fetch,
+            "--start-time", "2026-01-01",
+            "--end-time", "2026-01-01",
+            "--station", "TA00001",
+            "-o", str(tmp_path / "out.zarr"),
+        )  # fmt: skip
+    assert station_frame.call_count == 1
+    assert xr.open_zarr(tmp_path / "out.zarr")["precip"].values.ravel().tolist() == [1.5]
+
+
 def test_station_without_data_is_named_and_counted(tmp_path, mod, fetch, capsys):
     """A requested station with no data is reported and counts as incomplete."""
     daily = pd.DataFrame(
@@ -567,7 +588,6 @@ def test_variable_writes_five_minute_zarr(tmp_path, mod, fetch):
         ["--variable", "lb", "--day-start-hour", "6"],
         ["--variable", "tmax"],
         ["--daily", "--variable", "lb"],
-        [],
     ],
 )
 def test_variable_usage_errors_exit_2(tmp_path, mod, fetch, extra):
