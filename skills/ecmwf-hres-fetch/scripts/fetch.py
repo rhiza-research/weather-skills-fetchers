@@ -1,7 +1,7 @@
 # /// script
 # requires-python = ">=3.12,<3.13"
 # dependencies = [
-#   "weather-skills-core>=0.4.0",
+#   "weather-skills-core>=0.4.2",
 #   # >=0.3.34 for the IFS Cycle 50r1 (2026-05-12) date-aware oper/scda
 #   # stream fix in Client.patch_stream — older pins misroute 06/18Z runs.
 #   "ecmwf-opendata==0.3.34",
@@ -36,7 +36,7 @@ from weather_skills_core.units import (
 )
 
 # Auto-populated by the version-bump CI workflow. Do not edit manually.
-_SKILL_VERSION = "0.0.14"
+_SKILL_VERSION = "0.0.15"
 
 # HRES steps
 _FULL_RUN_STEPS = list(range(0, 144 + 1, 3)) + list(range(150, 360 + 1, 6))
@@ -118,8 +118,8 @@ VARIABLES: dict[str, _Var] = {
 }
 DEFAULT_VARIABLES = ["precip"]
 
-# cfgrib decodes Open Data GRIB2 with these short names; map back onto the
-# canonical `-v` tokens above (mirrors ecmwf-fetch's GRIB alias table).
+# Other names for the `-v` tokens above: names users may pass to `-v`, and
+# cfgrib's decoded name for a field whose name differs from its token.
 _GRIB_EXTRAS = {
     "tp": "precip",
     "precipitation": "precip",
@@ -127,7 +127,7 @@ _GRIB_EXTRAS = {
     "2d": "d2m",
     "10u": "u10",
     "10v": "v10",
-    "10fg": "gust10",
+    "fg10": "gust10",
 }
 _GRIB_ALIASES = {name: name for name in VARIABLES} | _GRIB_EXTRAS
 
@@ -453,6 +453,9 @@ def fetch(bbox, date, run, variable, probe_latest, max_lead, **kwargs):
         # every step/level it is asked for before slicing to the bbox, so one
         # whole-cube read of a pressure-level field needs several GB.
         ds = xr.concat([ds.isel(step=[i]).load() for i in range(ds.sizes["step"])], dim="step")
+        if "gust10" in ds.data_vars:
+            # Open Data's step-0 gust is an all-zero placeholder, not a forecast.
+            ds["gust10"] = ds["gust10"].where(ds["step"] > np.timedelta64(0, "h"))
         ds.attrs.update(Conventions="CF-1.13", weather_skills_source="ecmwf-hres")
         ds = _standardize(ds)
         ds = ds.load()
