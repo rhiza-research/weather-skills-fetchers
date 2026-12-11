@@ -14,9 +14,11 @@ def mod():
 
 
 def test_probe_latest_prints_date_usable_as_date_flag(mod, monkeypatch, capsys):
+    clients = []
+
     class _Client:
-        def __init__(self, source):
-            pass
+        def __init__(self, source, **kwargs):
+            clients.append(kwargs)
 
         def latest(self, **kwargs):
             return dt.datetime(2026, 10, 13, 12)
@@ -30,6 +32,7 @@ def test_probe_latest_prints_date_usable_as_date_flag(mod, monkeypatch, capsys):
     captured = capsys.readouterr()
     assert captured.out.strip() == "2026-10-13"
     assert "--date 2026-10-13 --run 12" in captured.err
+    assert clients == [{"maximum_retries": 1}]
 
 
 def _fake_opendata(monkeypatch, retrieve, clients=None):
