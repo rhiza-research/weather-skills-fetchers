@@ -42,9 +42,9 @@ uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py --list-variables
 ### Notes
 - End a recent window at `--probe-latest`; hours past the data end are dropped with a stderr warning, and a window with no data exits 1.
 - The latest day's last hour of precip is NaN until the next hour is published.
-- Each hour of each variable downloads the whole globe; `--bbox` only trims what is kept, so a smaller box saves memory but not download time. Pass only the variables you need.
-- Surface fields are quick enough for multi-year climatologies: three surface variables over a continent-size box take about 100 s per 3 months, so 8 years take about an hour, and peak near 6 GB of memory. Fetch long ranges in blocks of a few months and aggregate each block before the next.
-- A pressure-level field downloads all 37 levels, about 3.7 GB per day; keep its windows to days or weeks.
+- Each hour of each variable downloads the whole globe: a smaller `--bbox` saves memory, not download time. Pass only the variables you need.
+- Surface fields suit multi-year fetches: three variables over a continent take about 100 s per 3 months (an hour for 8 years) and up to 6 GB of memory. Fetch a few months at a time and aggregate each block before the next.
+- A pressure-level field downloads all 37 levels, about 3.7 GB per day: keep it to days or weeks.
 
 ### Example
 ```bash
