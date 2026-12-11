@@ -357,6 +357,33 @@ def test_models_live_default_row_fills_unpassed_args(tmp_path, fetch_mod, remote
     assert "no default model for --source ifs (it lists: unet (other))" in capsys.readouterr().err
 
 
+def test_short_name_picks_the_folder_models_live_lists(tmp_path, fetch_mod, remote, capsys):
+    # Two unet variants at one init; MODELS_LIVE.md names one of them for aurora.
+    other = "model_unet_surface_precip_output_residual_fs128"
+    init = f"{ROOT}/2026-10-20"
+    remote["tree"][init].append(other)
+    remote["tree"][f"{init}/{other}"] = ["ckpt-b"]
+    remote["tree"][f"{init}/{other}/ckpt-b"] = [ERA5]
+    remote["tree"][f"{init}/{other}/ckpt-b/{ERA5}/precip_24h/data"] = ["2026-10-20-00-0024.nc"]
+    args = ("--model", "unet", "--date", "2026-10-20")
+    with pytest.raises(SystemExit) as exc:
+        run_skill(fetch_mod.fetch, *args, "-o", str(tmp_path / "unused.zarr"))
+    assert exc.value.code == 1
+    assert "has 2 model folders" in capsys.readouterr().err
+    remote["tree"][BASE] = ["MODELS_LIVE.md", "aurora", "ifs"]
+    remote["files"] = {f"{BASE}/MODELS_LIVE.md": LIVE_MD.encode()}
+    out = tmp_path / "listed.zarr"
+    run_skill(fetch_mod.fetch, *args, "-o", str(out))
+    assert f"also has {other} for --model unet. Using {UNET};" in capsys.readouterr().err
+    with xr.open_zarr(out, consolidated=True) as ds:
+        assert f"/{UNET}/ckpt-a/" in ds.attrs["weather_skills_source"]
+    # The full folder name still reads the variant the table does not list.
+    out = tmp_path / "named.zarr"
+    run_skill(fetch_mod.fetch, "--model", other, "--date", "2026-10-20", "-o", str(out))
+    with xr.open_zarr(out, consolidated=True) as ds:
+        assert f"/{other}/ckpt-b/" in ds.attrs["weather_skills_source"]
+
+
 def test_bilinear_baseline_has_no_checkpoint_level(tmp_path, fetch_mod, remote, capsys):
     model = f"{ROOT}/2026-10-27/bilinear_global_precip"
     remote["tree"][f"{ROOT}/2026-10-27"].append("bilinear_global_precip")

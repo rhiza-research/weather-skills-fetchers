@@ -25,7 +25,7 @@ format so the output of one skill feeds the next. The skills live in these repos
 | Repo | What it holds |
 |---|---|
 | [weather-skills/weather-skills](https://github.com/weather-skills/weather-skills) | Transforms (clip, aggregate, convert, verify, …) and general tools (`resolve-region`, `resolve-time`, `inspect-zarr`, `provenance`) |
-| [rhiza-research/weather-skills-fetchers](https://github.com/rhiza-research/weather-skills-fetchers) (this repo) | Data fetchers (`dynamical-fetch`, `ecmwf-fetch`, `chirps-fetch`, `tahmo-fetch`, …) |
+| [rhiza-research/weather-skills-fetchers](https://github.com/rhiza-research/weather-skills-fetchers) (this repo) | Data fetchers (`dynamical-fetch`, `ecmwf-fetch`, `tahmo-fetch`, …) |
 | [weather-skills/weather-skills-plotting](https://github.com/weather-skills/weather-skills-plotting) | `plot` and `report-dashboard`: maps, time series, animations, reports and dashboards |
 | [rhiza-research/rhiza-weather-skills](https://github.com/rhiza-research/rhiza-weather-skills) | `clim-fetch`, `hindcast-fetch` and `submit-feedback` |
 | [weather-skills/weather-skills-core](https://github.com/weather-skills/weather-skills-core) | The shared library and the standard Zarr dataset format every skill reads and writes |
@@ -42,7 +42,6 @@ credentialed or source-specific fetcher only when it does not.
 |---|---|
 | `dynamical-fetch` | **Preferred when the catalog has it.** dynamical.org open catalog (GFS, GEFS, ECMWF IFS-ENS 15-day, IFS SUBS 46-day, AIFS, Google WeatherNext 2, WeatherNext 3 mean and percentiles, ICON-EU, MRMS, analyses, **IMERG**, **CHIRPS**) via `--dataset`, credential-free → Zarr. Forecasts: one init (`--date`) or a range of inits (repeatable `--start-time`/`--end-time`). Default IMERG source: `nasa-imerg-analysis-late` / `nasa-imerg-analysis-early`. CHIRPS products: `ucsb-chc-chirps-analysis-final` / `ucsb-chc-chirps-analysis-preliminary`. |
 | `ecmwf-fetch` | ECMWF Data Store (ECDS) S2S / ER forecasts, for inits before 2023-06-28 and fields the IFS SUBS datasets lack (ocean, 6-hour max/min, `pv`). Needs an ECDS key. Prefer `dynamical-fetch --dataset ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree` for catalog fields from 2023-06-28 onward. |
-| `chirps-fetch` | Default CHIRPS source: dynamical.org final + prelim fallback → `precip` Zarr |
 | `imerg-fetch` | Earthdata **daily** IMERG Final (`GPM_3IMERGDF`) → Zarr. All IMERG Late/Early comes from `dynamical-fetch`. |
 | `clim-fetch` | Climatology (mean + std) for a `--dataset` (`imerg_final`, `era5`, `chirps`, `ecmwf_ifs`, `oisst`, …), at a selected `--prediction-timedelta` lead and `--window` (days; correctly rolled up, centered, with circular padding if not pre-mirrored), expanded to a `--start-time`/`--end-time` window → Zarr. OISST SST is `--dataset oisst --variable sst`. |
 | `tahmo-fetch` | TAHMO station observations: 5-minute records of any variable, or complete-day daily values with `--daily` → station Zarr. Requires credentials. |
@@ -116,7 +115,7 @@ npx skillkit install rhiza-research/weather-skills-fetchers --all --yes --agent 
 
 # Install just a subset
 npx skillkit install rhiza-research/weather-skills-fetchers --skill=ecmwf-fetch
-npx skillkit install rhiza-research/weather-skills-fetchers --skills=dynamical-fetch,chirps-fetch
+npx skillkit install rhiza-research/weather-skills-fetchers --skills=dynamical-fetch,ecmwf-fetch
 
 # Overwrite an existing install
 npx skillkit install rhiza-research/weather-skills-fetchers --all --yes --force

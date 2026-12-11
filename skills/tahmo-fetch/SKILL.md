@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires Python 3.12 and uv. Installs the TAHMO Python SDK from GitHub (git+https://github.com/rhiza-research/tahmo-api). Station mode needs TAHMO_API_USERNAME and TAHMO_API_PASSWORD; --gold-stations and --gridded need read access to gs://sheerwater-datalake/hindcasts via GCLOUD_SERVICE_CREDENTIALS (service-account JSON contents) or GOOGLE_APPLICATION_CREDENTIALS (path to that JSON).
 allowed-tools: Bash(uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py *)
 metadata:
-  version: "0.1.4"
+  version: "0.1.6"
   catalog-group: fetchers
   variables: "precip temperature tmax tmin humidity pressure"
   required-env: "TAHMO_API_USERNAME TAHMO_API_PASSWORD"
@@ -43,7 +43,7 @@ uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py --probe-latest --gridded
 - `--bbox` — `N/W/S/E`. Without `--station`, selects every `TA` station in the box.
 - `--start-time`, `--end-time` — inclusive days, `YYYY-MM-DD`.
 - `--variable`, `-v` — variable to fetch, repeatable: `precip`, `temperature`, `humidity`, `pressure`, or any TAHMO code (e.g. `ra` shortwave radiation, `lb` logger battery %, `lv` logger battery voltage; `pr`, `te`, `rh`, `ap` are the first four). `tmax` and `tmin` need `--daily`. An unknown name exits 2 and lists the ones TAHMO knows.
-- `--daily` — complete-day values instead of 5-minute records. Only `precip`, `temperature`, `tmax`, `tmin`, `humidity` and `pressure` have them; any other `-v` exits 2. Without `-v`, all six. Station mode needs `-v` or `--daily`.
+- `--daily` — complete-day values instead of 5-minute records. Only `precip`, `temperature`, `tmax`, `tmin`, `humidity` and `pressure` have them; any other `-v` exits 2. Without `-v`, all six. Station mode without `-v` writes these daily values, with or without `--daily`.
 - `--day-start-hour` — with `--daily`: UTC hour each day starts at (default 0). With 6, day D runs 06 UTC D to 06 UTC D+1, as KMSA uses.
 - `--workers` — concurrent station downloads (default 8). Lower it if TAHMO throttles.
 - `--gold-stations` — read the gold station store (below). Takes `--station`, `--bbox` and the times; with neither, every station.
@@ -70,7 +70,7 @@ Daily values (`--daily`):
 
 stderr prints each station's complete steps, names each requested station with no data, warns about a `-v` variable no station has, and ends with `VAR: N of M requested stations complete` per variable. Report how many of the requested stations were complete.
 
-Errors: no `TAHMO_API_USERNAME` / `TAHMO_API_PASSWORD` exits 2. A failing station is dropped with a stderr line; no data at all exits 1.
+Errors: no `TAHMO_API_USERNAME` / `TAHMO_API_PASSWORD` exits 2. A TAHMO timeout, 429 or 5xx is retried after 2, 10 and 30 s. A station that still fails is dropped with a stderr line; no data at all exits 1. If no station returned data and TAHMO did not respond, the error says the TAHMO API is not responding: try again later instead of probing other stations or dates.
 
 ### Gold station history (`--gold-stations`)
 - Use it first for long historical station rainfall (seconds for all of Africa over 2015–2025); use station mode for recent days or other variables.

@@ -1,7 +1,7 @@
 # /// script
 # requires-python = ">=3.12,<3.13"
 # dependencies = [
-#   "weather-skills-core>=0.4.0",
+#   "weather-skills-core>=0.4.2",
 #   "pandas",
 #   "gcsfs",
 #   "tahmo",
@@ -37,9 +37,11 @@ from weather_skills_core.standard_utils import bbox_subset, is_transient, requir
 from weather_skills_core.units import stamp_data_interval
 
 # Auto-populated by the version-bump CI workflow. Do not edit manually.
-_SKILL_VERSION = "0.1.4"
+_SKILL_VERSION = "0.1.6"
 
 DEFAULT_WORKERS = 8
+# Seconds to wait before each retry of a transient TAHMO API error.
+RETRY_DELAYS = (2, 10, 30)
 _TAHMO_PREFIX = "TA"
 
 VAR_MAP = {
@@ -375,30 +377,32 @@ def _select_stations(stations, station_ids, bbox):
 
 
 def _fetch_raw(api, station_id: str, start: str, end: str, variables=None):
-    """Call getRawData once, retrying a single transient error after a short backoff.
+    """Call getRawData, retrying transient errors after each of RETRY_DELAYS seconds.
 
     The API filters by variable only when ``variables`` holds a single code.
     """
-    try:
-        return api.getRawData(
-            station=station_id,
-            startDate=start,
-            endDate=end,
-            variables=variables,
-            dataset="controlled",
-        )
-    except Exception as exc:
-        if not is_transient(exc):
-            raise
-        print(f"{station_id}: transient error ({exc}); retrying once", file=sys.stderr)
-        time.sleep(2.0)
-        return api.getRawData(
-            station=station_id,
-            startDate=start,
-            endDate=end,
-            variables=variables,
-            dataset="controlled",
-        )
+    for delay in (*RETRY_DELAYS, None):
+        try:
+            return api.getRawData(
+                station=station_id,
+                startDate=start,
+                endDate=end,
+                variables=variables,
+                dataset="controlled",
+            )
+        except Exception as exc:
+            if delay is None or not is_transient(exc):
+                raise
+            print(f"{station_id}: transient error ({exc}); retrying in {delay} s", file=sys.stderr)
+            time.sleep(delay)
+
+
+def _unreachable(exc):
+    """The error for a run whose every station failed on a transient TAHMO error."""
+    return DataError(
+        f"the TAHMO API is not responding ({exc}), even after retries. TAHMO is "
+        "likely down; try again later rather than with other stations or dates."
+    )
 
 
 def _merge_gauges(raw, keys, offset):
@@ -437,6 +441,8 @@ def _station_raw_frame(api, station_id: str, start: str, end: str, codes):
         try:
             raw = _fetch_raw(api, station_id, start, last.date().isoformat(), [code])
         except Exception as exc:  # noqa: BLE001
+            if is_transient(exc):
+                raise
             print(f"{station_id}: DROPPED, fetch failed ({exc})", file=sys.stderr)
             return None
         if raw is None or len(raw) == 0:
@@ -486,6 +492,8 @@ def _station_frame(api, station_id: str, start: str, end: str, day_start_hour: i
         # date that includes the HH:00 stamp closing ``end``.
         raw = _fetch_raw(api, station_id, start, last.ceil("D").date().isoformat())
     except Exception as exc:  # noqa: BLE001
+        if is_transient(exc):
+            raise
         print(f"{station_id}: DROPPED, fetch failed ({exc})", file=sys.stderr)
         return None
     if raw is None or len(raw) == 0:
@@ -604,7 +612,8 @@ def _ensure_setup(state):
     help=(
         "Write complete-day values (only days where all 288 records passed QC) "
         "instead of 5-minute records. Only precip, temperature, tmax, tmin, "
-        "humidity and pressure have them; without -v, all six."
+        "humidity and pressure have them; without -v, all six. Station mode "
+        "without -v writes these daily values even without --daily."
     ),
 )
 @weather_skill.argument(
@@ -676,11 +685,8 @@ def fetch(
             "--gold-stations, --list-stations or --probe-latest."
         )
     fetching = not (gridded or gold_stations or list_stations or probe_latest is not None)
-    if fetching and not (variable or daily):
-        raise UsageError(
-            "pass -v VAR (repeatable) for 5-minute records, or --daily for complete-day "
-            "values (precip, temperature, tmax, tmin, humidity, pressure)."
-        )
+    if fetching and not variable:
+        daily = True
     if fetching and day_start_hour and not daily:
         raise UsageError("--day-start-hour sets when each day starts; it needs --daily.")
 
@@ -763,6 +769,7 @@ def fetch(
         # Stop at the first station with that day complete instead of
         # downloading every station in the box.
         latest = None
+        transient = None
         pool = ThreadPoolExecutor(max_workers=workers)
         futures = [
             pool.submit(
@@ -776,7 +783,14 @@ def fetch(
             for _, row in selected.iterrows()
         ]
         for fut in as_completed(futures):
-            daily = fut.result()
+            try:
+                daily = fut.result()
+            except Exception as exc:  # noqa: BLE001
+                if not is_transient(exc):
+                    raise
+                print(f"DROPPED, TAHMO did not respond ({exc})", file=sys.stderr)
+                transient = exc
+                continue
             if daily is None:
                 continue
             observed = daily.drop(columns="station_id").dropna(how="all")
@@ -788,6 +802,8 @@ def fetch(
                 break
         pool.shutdown(wait=False, cancel_futures=True)
         if latest is None:
+            if transient is not None:
+                raise _unreachable(transient)
             raise DataError("TAHMO probe found no recent complete days")
         print(latest.isoformat())
         return
@@ -827,6 +843,7 @@ def fetch(
 
     frames = []
     meta_rows = []
+    transient = None
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = {pool.submit(_fetch_one, row): row["code"] for _, row in selected.iterrows()}
         for fut in as_completed(futures):
@@ -836,6 +853,8 @@ def fetch(
             except DataError:
                 raise
             except Exception as exc:  # noqa: BLE001
+                if is_transient(exc):
+                    transient = exc
                 print(f"{sid}: DROPPED, worker error ({exc})", file=sys.stderr)
                 continue
             if result is None:
@@ -848,6 +867,8 @@ def fetch(
             print(f"{sid}: {complete}/{len(frame)} {step} with a complete record", file=sys.stderr)
 
     if not frames:
+        if transient is not None:
+            raise _unreachable(transient)
         raise DataError("no data returned for any station.")
 
     df = pd.concat(frames).reset_index()

@@ -5,9 +5,9 @@ license: MIT
 compatibility: Requires Python 3.12 and uv. Reads public Zarr from the dynamical.org open catalog (AWS Open Data) over HTTPS via the dynamical-catalog library; no credentials required.
 allowed-tools: Bash(uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py *)
 metadata:
-  version: "0.0.23"
+  version: "0.0.24"
   catalog-group: fetchers
-  variables: "precipitation_surface temperature_2m temperature_850hpa geopotential_height_500hpa"
+  variables: "precip temperature_2m temperature_850hpa geopotential_height_500hpa"
 ---
 
 # dynamical-fetch
@@ -66,6 +66,8 @@ uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py --dataset ID --list-variables
 | `noaa-gfs-analysis`, `noaa-gfs-analysis-virtual` ★ | 0.25° | 2021-05-01 |
 | `noaa-mrms-conus-analysis-hourly` (CONUS) | 0.01° | 2014-11-01 |
 
+**CHIRPS:** the final id is the validated record; the preliminary id holds the later days. For a window that runs past the last final day (a final fetch past it warns which days it covers), fetch the final id up to that day and the preliminary id for the days after, then join them along `time` with `concat`.
+
 ★ **Virtual ids** read the provider's original files in place and carry many more fields (`--list-variables`). Their precipitation totals are written as `mm day-1` rates, matching the plain id on the same row; `-v precip` picks it. Virtual analysis ids store precipitation as totals over 1-6 h buckets and refuse it (exit 2): use `noaa-gfs-analysis` or `noaa-gefs-analysis`. Prefer the plain (non-virtual) id whenever it has the init, grid, leads and fields you need: virtual ids keep the provider's file layout, often one whole-globe chunk per member, lead and field, so a `--bbox` does not shrink the read and fetches are slower and use more memory. Use a virtual id only for what the plain id lacks.
 
 **Rejected ids** (projected grids, exit 2): HRRR, `eccc-hrdps-forecast`, `noaa-rrfs-*`, `noaa-refs-*`, `noaa-rtma-*`, `noaa-urma-*`.
@@ -78,14 +80,14 @@ An init or day before a dataset's first one exits 1.
 - `--start-time`, `--end-time` — a window; `--end-time` includes the whole end day (half-hourly IMERG for one day is 48 steps). Repeat the pair for several windows, one window per pair; not with `--date`. Analyses keep the times in the windows. Forecasts take every 00 UTC init in them with all their leads: like `--date`, the windows select init times, not valid times. Use this instead of one `--date` call per init. A range of inits ending today warns when the newest init is still publishing; its missing leads stay NaN.
 - `--max-lead` — forecasts only: keep leads up to this one (`240h`, `10D`). Fields relabelled to interval start (precip and other averages fetched alone) keep only intervals that end by it, so `28D` on 6-hourly precip ends with the 27d18h step; instant fields keep steps up to it. Default: every step.
 - `--bbox` — `N/W/S/E`, longitudes −180..180; W > E crosses the antimeridian. Omit for the full grid.
-- `--variable`, `-v` — catalog variable name; repeat for several. Aliases: `precip`/`tp`/`pr` → `precipitation_surface`; `sst` → `sea_surface_temperature`; `t2m` → `temperature_2m` (or 46-day `average_temperature_2m`); `msl` → `pressure_reduced_to_mean_sea_level`; `sp` → `pressure_surface`; `u10`/`v10`/`u100`/`v100` → `wind_u_10m`/`wind_v_10m`/`wind_u_100m`/`wind_v_100m`; `t`/`gh`/`u`/`v`/`w`/`q` → every pressure level of that field. An unknown name exits and lists `Available:`. Omitting `-v` fetches every field.
+- `--variable`, `-v` — catalog variable name; repeat for several. For rainfall use `-v precip` on any dataset: it picks the dataset's own precip field, whose catalog name differs between datasets. Aliases: `precip`/`tp`/`pr` → `precipitation_surface`; `sst` → `sea_surface_temperature`; `t2m` → `temperature_2m` (or 46-day `average_temperature_2m`); `msl` → `pressure_reduced_to_mean_sea_level`; `sp` → `pressure_surface`; `u10`/`v10`/`u100`/`v100` → `wind_u_10m`/`wind_v_10m`/`wind_u_100m`/`wind_v_100m`; `t`/`gh`/`u`/`v`/`w`/`q` → every pressure level of that field. An unknown name exits and lists `Available:`. Omitting `-v` fetches every field.
 - `--probe-latest [ID]` — print the latest init or analysis date and exit. stderr notes a forecast init whose last lead is not published yet; a sub-daily analysis's latest day is partial (stderr says so).
 - `--list-variables` — with `--dataset`, print each variable (name, units, long name) and, where the store has one, the `pressure_level` group's fields and levels, then exit. Use it to find a field's name before fetching, and before telling anyone a product lacks a field; does not download fields.
 - `--output`, `-o` — output Zarr, overwritten.
 
 ### Output
 - Forecasts: `(step, [number,] latitude, longitude)` with scalar `time` = init; with windows, `(time, step, [number,] latitude, longitude)`, one `time` per init. Analyses: `(time, latitude, longitude)`. Pressure fields add `vertical` (hPa).
-- Precip in `mm day-1`, air temperature in `degree_Celsius`, other units as published. Longitude is `[-180, 180)`.
+- Precipitation is written as `precip` in `mm day-1`, whichever catalog field it came from; other fields keep their catalog names. Air temperature in `degree_Celsius`, other units as published. Longitude is `[-180, 180)`.
 - Requested windows or leads past what is published are written as available, with a `WARNING` on stderr; nothing is padded. No data at all exits 1.
 
 ### Example

@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires Python 3.12 and uv. Requires the eccodes system library for cfgrib (`brew install eccodes` or `apt install libeccodes0`). No credentials or account required — ECMWF Open Data is a public feed.
 allowed-tools: Bash(uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py *)
 metadata:
-  version: "0.0.15"
+  version: "0.0.16"
   catalog-group: fetchers
   variables: "precip t2m d2m msl u10 v10 gust10 sp tcwv mucape skt ssrd strd str ttr t gh u v q r"
 ---
@@ -41,12 +41,12 @@ uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py --probe-latest
 - Dims `(step, latitude, longitude)`, plus `vertical` (hPa) for pressure-level fields. Scalar `time` is the init.
 - `precip` (total precipitation) is a rate in `mm day-1` over `[step, next step)`, labelled at the interval start (`step=0` is 0–3 h). The last lead has no interval, so it is dropped — for every field when `precip` is in the request.
 - `t2m`, `d2m`, `skt`, `t` are `degree_Celsius`; `gh` is metres; other units as published.
-- 06/18 runs, and 00/12 runs cut to 144 h or less, stamp `data_interval = 3 hour`. Longer 00/12 runs, whose spacing changes at 144 h, get `step_bounds`: each step covers `[step, next lead)` for every field, so a daily bin over `step` holds the samples labelled in that day. `gust10` (maximum since the previous step) and the cumulative radiation fields keep their native meaning, which does not match those bounds. Stamped `weather_skills_source=ecmwf-hres`.
+- 06/18 runs, and 00/12 runs cut to 144 h or less, stamp `data_interval = 3 hour`. Longer 00/12 runs, whose spacing changes at 144 h, get `step_bounds`: each step covers `[step, next lead)` for every field, so a daily bin over `step` holds the samples labelled in that day. `gust10` and the cumulative radiation fields keep their native meaning, which does not match those bounds. Stamped `weather_skills_source=ecmwf-hres`.
 
 ### Notes
 - Under load either source answers `503 Slow Down`. Each source gets one attempt, with no waiting; if every source is rate-limiting the skill exits saying so. Fetch one init at a time and try again in a few minutes.
 - `ssrd`, `strd`, `str`, `ttr` stay cumulative since init (J m-2); deaccumulate them for a rate.
-- `gust10` is the maximum gust since the previous output step.
+- `gust10` is the maximum 10 m gust over the hour before each step up to 90 h, and over the 6 hours before each step from 150 h. Step 0 is NaN. Open Data has no gusts at 93–144 h: a `gust10`-only fetch leaves those steps out, and with other fields they are NaN. So 06/18 runs have gusts to 90 h only.
 - `tcwv` is water vapour only; `mucape` is most-unstable CAPE (Open Data has no plain `cape`).
 - An init or run that neither source has exits 1. New runs publish about 6–9 h after their init hour.
 
