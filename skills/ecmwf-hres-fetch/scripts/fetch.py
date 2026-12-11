@@ -36,7 +36,7 @@ from weather_skills_core.units import (
 )
 
 # Auto-populated by the version-bump CI workflow. Do not edit manually.
-_SKILL_VERSION = "0.0.15"
+_SKILL_VERSION = "0.0.16"
 
 # HRES steps
 _FULL_RUN_STEPS = list(range(0, 144 + 1, 3)) + list(range(150, 360 + 1, 6))
@@ -363,11 +363,17 @@ def fetch(bbox, date, run, variable, probe_latest, max_lead, **kwargs):
     if probe_latest is not None:
         from ecmwf.opendata import Client
 
-        client = Client(source="ecmwf")
+        # One try per check: under load ECMWF answers "503 Slow Down", and the
+        # client's default retries (500, 120 s apart) leave the user waiting.
+        client = Client(source="ecmwf", maximum_retries=1)
         try:
             latest = client.latest(stream="oper", type="fc", step=0, levtype="sfc", param="2t")
         except Exception as exc:  # noqa: BLE001
-            raise DataError(f"could not determine the latest HRES init ({exc}).") from None
+            raise DataError(
+                f"could not determine the latest HRES init ({exc}). ECMWF Open Data may "
+                "be rate-limiting requests (503 Slow Down): try again in a few minutes, "
+                "or pass --date for a known init."
+            ) from None
         # stdout is a bare date so it passes straight to --date (whose 00 UTC run
         # is published whenever any run that day is); stderr names the run hour.
         print(
