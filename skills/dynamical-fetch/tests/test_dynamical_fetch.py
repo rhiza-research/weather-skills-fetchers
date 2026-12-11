@@ -251,6 +251,15 @@ def test_resolve_precip_aliases_to_surface(mod):
     ]
 
 
+def test_resolve_missing_precip_name_hints_precip(mod):
+    names = ["average_precipitation_rate_surface", "total_precipitation_surface"]
+    with pytest.raises(Exception, match="Use -v precip"):
+        mod._resolve_variables(["precipitation_surface"], names, "gefs-35-day-virtual")
+    assert mod._resolve_variables(["precip"], names, "gefs-35-day-virtual") == [
+        "total_precipitation_surface"
+    ]
+
+
 def test_resolve_unknown_lists_available(mod):
     with pytest.raises(Exception, match="Available: temperature_2m"):
         mod._resolve_variables(["tp"], ["temperature_2m"], "ifs")
