@@ -118,8 +118,8 @@ VARIABLES: dict[str, _Var] = {
 }
 DEFAULT_VARIABLES = ["precip"]
 
-# cfgrib decodes Open Data GRIB2 with these short names; map back onto the
-# canonical `-v` tokens above (mirrors ecmwf-fetch's GRIB alias table).
+# Other names for the `-v` tokens above: names users may pass to `-v`, and
+# cfgrib's decoded name for a field whose name differs from its token.
 _GRIB_EXTRAS = {
     "tp": "precip",
     "precipitation": "precip",
@@ -127,7 +127,6 @@ _GRIB_EXTRAS = {
     "2d": "d2m",
     "10u": "u10",
     "10v": "v10",
-    "10fg": "gust10",
     "fg10": "gust10",
 }
 _GRIB_ALIASES = {name: name for name in VARIABLES} | _GRIB_EXTRAS

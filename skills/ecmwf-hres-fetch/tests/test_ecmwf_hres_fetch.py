@@ -412,3 +412,4 @@ def test_gust_decoded_as_fg10_becomes_gust10_without_step_0(mod, monkeypatch, tm
     gust = xr.open_zarr(out)["gust10"].isel(latitude=0, longitude=0).values
     assert np.isnan(gust[0])
     assert gust[1:].tolist() == [12.0, 15.0]
+    assert mod._canonical_name("10fg") == "gust10"
