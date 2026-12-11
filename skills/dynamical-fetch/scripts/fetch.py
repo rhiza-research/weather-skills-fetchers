@@ -315,6 +315,17 @@ def _open_dataset(state, dataset) -> dict:
         "to interval start keep only the intervals that end by it. Default: every step."
     ),
 )
+@weather_skill.argument(
+    "--member",
+    type=int,
+    action="append",
+    help=(
+        "Ensemble forecasts only: keep these 0-based member indices (repeatable). Default: "
+        "every member. A repeated member exits 2. Cuts the download on the -virtual datasets, "
+        "which chunk by member (WeatherNext 2 historical in blocks of 4); elsewhere a chunk holds "
+        "every member or half of them, so it mostly trims what is kept."
+    ),
+)
 def fetch(
     bbox,
     dataset,
@@ -325,6 +336,7 @@ def fetch(
     probe_latest,
     list_variables,
     max_lead,
+    member,
     **kwargs,
 ):
     """Fetch a forecast or analysis from the dynamical.org catalog as a weather-skills Zarr."""
@@ -382,6 +394,8 @@ def fetch(
     ds = state["ds"]
     shape = state["shape"]
     is_forecast = shape in ("ensemble", "forecast")
+    if member and shape != "ensemble":
+        raise UsageError(f"--member needs an ensemble dataset; {dataset} has no members.")
     if variable:
         ds = _merge_pressure_if_needed(ds, dataset, variable)
 
@@ -476,6 +490,21 @@ def fetch(
             ds = ds.isel(init_time=np.nonzero(keep)[0])
             print(f"Selected {int(keep.sum())} inits.", file=sys.stderr)
         ds = ds.drop_vars([c for c in _DROP_COORDS if c in ds.coords])
+        if member:
+            n = ds.sizes["ensemble_member"]
+            bad = [m for m in member if not -n <= m < n]
+            if bad:
+                raise UsageError(
+                    f"--member {bad} out of range for {n} members (valid: {-n}..{n - 1})"
+                )
+            picked = [m % n for m in member]
+            repeated = sorted({m for m in picked if picked.count(m) > 1})
+            if repeated:
+                raise UsageError(
+                    f"--member repeats member {repeated} (negative indices count from the end "
+                    f"of {n}); list each member once"
+                )
+            ds = ds.isel(ensemble_member=picked)
         rename = {"lead_time": "step"}
         if shape == "ensemble":
             rename["ensemble_member"] = "number"

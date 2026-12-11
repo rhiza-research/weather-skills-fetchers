@@ -750,6 +750,82 @@ def test_resolve_surface_pressure_and_wind_aliases(mod):
     assert mod._resolve_variables(["u"], names, "ifs") == ["wind_u_850hpa"]
 
 
+def _three_member_ds():
+    ds = xr.concat([_weathernext2_like_ds().isel(ensemble_member=[0])] * 3, dim="ensemble_member")
+    ds = ds.assign_coords(ensemble_member=[0, 1, 2])
+    for i in range(3):
+        ds["temperature_2m"].values[:, i] = float(i)
+    return ds
+
+
+def _fetch_ensemble(tmp_path, mod, fetch, *extra):
+    out = tmp_path / "out.zarr"
+    state = {"ds": _three_member_ds(), "shape": "ensemble"}
+    with patch.object(mod, "_open_dataset", return_value=state):
+        run_skill(fetch, "--dataset", "t", "--date", "2026-01-01", *extra, "-o", str(out))
+    return xr.open_zarr(out, consolidated=True)
+
+
+def test_member_keeps_only_the_listed_members_in_order(tmp_path, mod, fetch):
+    written = _fetch_ensemble(
+        tmp_path, mod, fetch, "-v", "temperature_2m", "--member", "2", "--member", "0"
+    )
+    assert written["number"].values.tolist() == [2, 0]
+    per_member = written["temperature_2m"].mean(
+        [d for d in written["temperature_2m"].dims if d != "number"]
+    )
+    assert per_member.values.tolist() == [2.0, 0.0]
+
+
+def test_member_counts_from_the_end_and_defaults_to_all(tmp_path, mod, fetch):
+    last = _fetch_ensemble(tmp_path, mod, fetch, "-v", "temperature_2m", "--member", "-1")
+    assert last["number"].values.tolist() == [2]
+    everyone = _fetch_ensemble(tmp_path / "all", mod, fetch, "-v", "temperature_2m")
+    assert everyone["number"].values.tolist() == [0, 1, 2]
+
+
+def test_member_applies_to_init_windows_too(tmp_path, mod, fetch):
+    out = tmp_path / "out.zarr"
+    state = {"ds": _three_member_ds(), "shape": "ensemble"}
+    window = ("--start-time", "2026-01-01", "--end-time", "2026-01-01")
+    with patch.object(mod, "_open_dataset", return_value=state):
+        run_skill(
+            fetch,
+            "--dataset",
+            "t",
+            *window,
+            "-v",
+            "temperature_2m",
+            "--member",
+            "1",
+            "-o",
+            str(out),
+        )
+    assert xr.open_zarr(out, consolidated=True)["number"].values.tolist() == [1]
+
+
+@pytest.mark.parametrize("member", ["3", "-4"])
+def test_member_out_of_range_exits_2(tmp_path, mod, fetch, member):
+    with pytest.raises(SystemExit) as exc:
+        _fetch_ensemble(tmp_path, mod, fetch, "-v", "temperature_2m", "--member", member)
+    assert exc.value.code == 2
+
+
+@pytest.mark.parametrize("second", ["0", "-3"])
+def test_member_repeated_exits_2(tmp_path, mod, fetch, second):
+    with pytest.raises(SystemExit) as exc:
+        _fetch_ensemble(
+            tmp_path, mod, fetch, "-v", "temperature_2m", "--member", "0", "--member", second
+        )
+    assert exc.value.code == 2
+
+
+def test_member_on_a_dataset_without_members_exits_2(tmp_path, mod, fetch):
+    with pytest.raises(SystemExit) as exc:
+        _fetch_forecast(tmp_path, mod, fetch, _end_labelled_forecast_ds(), "--member", "0")
+    assert exc.value.code == 2
+
+
 def test_max_lead_keeps_leads_up_to_limit(tmp_path, mod, fetch):
     ds = _end_labelled_forecast_ds()
     written = _fetch_forecast(tmp_path, mod, fetch, ds, "-v", "temperature_2m", "--max-lead", "6h")
