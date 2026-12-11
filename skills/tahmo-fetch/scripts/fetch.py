@@ -37,7 +37,7 @@ from weather_skills_core.standard_utils import bbox_subset, is_transient, requir
 from weather_skills_core.units import stamp_data_interval
 
 # Auto-populated by the version-bump CI workflow. Do not edit manually.
-_SKILL_VERSION = "0.1.4"
+_SKILL_VERSION = "0.1.5"
 
 DEFAULT_WORKERS = 8
 _TAHMO_PREFIX = "TA"
@@ -604,7 +604,8 @@ def _ensure_setup(state):
     help=(
         "Write complete-day values (only days where all 288 records passed QC) "
         "instead of 5-minute records. Only precip, temperature, tmax, tmin, "
-        "humidity and pressure have them; without -v, all six."
+        "humidity and pressure have them; without -v, all six. Station mode "
+        "without -v writes these daily values even without --daily."
     ),
 )
 @weather_skill.argument(
@@ -676,11 +677,8 @@ def fetch(
             "--gold-stations, --list-stations or --probe-latest."
         )
     fetching = not (gridded or gold_stations or list_stations or probe_latest is not None)
-    if fetching and not (variable or daily):
-        raise UsageError(
-            "pass -v VAR (repeatable) for 5-minute records, or --daily for complete-day "
-            "values (precip, temperature, tmax, tmin, humidity, pressure)."
-        )
+    if fetching and not variable:
+        daily = True
     if fetching and day_start_hour and not daily:
         raise UsageError("--day-start-hour sets when each day starts; it needs --daily.")
 
