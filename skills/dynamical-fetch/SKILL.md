@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires Python 3.12 and uv. Reads public Zarr from the dynamical.org open catalog (AWS Open Data) over HTTPS via the dynamical-catalog library; no credentials required.
 allowed-tools: Bash(uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py *)
 metadata:
-  version: "0.0.24"
+  version: "0.0.25"
   catalog-group: fetchers
   variables: "precip temperature_2m temperature_850hpa geopotential_height_500hpa"
 ---
@@ -31,23 +31,25 @@ uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py --probe-latest ID
 uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py --dataset ID --list-variables
 ```
 
+**Prefer plain ids.** Ids ending in `-virtual` read the provider's original files in place, often one whole-globe chunk per member, lead and field, so a `--bbox` does not shrink the read: fetches are several times slower and use more memory. Pick a plain id whenever one has the init date, grid, leads and fields you need; use a virtual id only for what no plain id has.
+
 **Forecast ids** (use `--date`, or `--start-time`/`--end-time` for many inits). Every one has a 00 UTC init each day from its first init to today, unless noted.
 
 | Id | Grid | Members | Leads | First init |
 |---|---|---|---|---|
 | `ecmwf-ifs-ens-forecast-15-day-0-25-degree` | 0.25° | 51 | 15 days | 2020-10-15 |
-| `ecmwf-ifs-ens-forecast-15-day-0-25-degree-virtual` ★ | 0.25° | 51 | 15 days | 2024-04-01 |
-| `ecmwf-ifs-ens-forecast-6-day-0-25-degree-virtual` ★ | 0.25° | 51 | 6 days | 2024-04-01 |
-| `ecmwf-ifs-ens-forecast-15-day-0-1-degree-virtual` ★ | 0.1° | 51 | 15 days | 2026-10-21 |
-| `ecmwf-ifs-ens-forecast-6-day-0-1-degree-virtual` ★ | 0.1° | 51 | 6 days | 2026-10-21 |
+| `ecmwf-ifs-ens-forecast-15-day-0-25-degree-virtual` (slow) | 0.25° | 51 | 15 days | 2024-04-01 |
+| `ecmwf-ifs-ens-forecast-6-day-0-25-degree-virtual` (slow) | 0.25° | 51 | 6 days | 2024-04-01 |
+| `ecmwf-ifs-ens-forecast-15-day-0-1-degree-virtual` (slow) | 0.1° | 51 | 15 days | 2026-10-21 |
+| `ecmwf-ifs-ens-forecast-6-day-0-1-degree-virtual` (slow) | 0.1° | 51 | 6 days | 2026-10-21 |
 | `ecmwf-ifs-subs-forecast-46-day-daily-1-5-degree`, `ecmwf-ifs-subs-forecast-46-day-6-hourly-1-5-degree` | 1.5° | 101 | 46 days | 2023-06-28 (earlier inits: ecmwf-fetch) |
-| `ecmwf-aifs-ens-forecast`, `ecmwf-aifs-ens-forecast-virtual` ★ | 0.25° | 51 | 15 days | 2025-07-02 |
-| `ecmwf-aifs-single-forecast`, `ecmwf-aifs-single-forecast-virtual` ★ | 0.25° | 1 | 15 days | 2024-04-01 |
+| `ecmwf-aifs-ens-forecast`, `ecmwf-aifs-ens-forecast-virtual` (slow) | 0.25° | 51 | 15 days | 2025-07-02 |
+| `ecmwf-aifs-single-forecast`, `ecmwf-aifs-single-forecast-virtual` (slow) | 0.25° | 1 | 15 days | 2024-04-01 |
 | `noaa-gefs-forecast-35-day` | 0.25° to 10 days, then 0.5° | 31 | 35 days | 2020-10-01 |
-| `noaa-gefs-forecast-35-day-0-5-degree-virtual` ★ | 0.5° | 31 | 35 days | 2020-10-01 |
-| `noaa-gefs-forecast-16-day-0-5-degree-virtual` ★ | 0.5° | 31 | 16 days | 2020-10-01 |
-| `noaa-gefs-forecast-10-day-0-25-degree-virtual` ★ | 0.25° | 31 | 10 days | 2020-10-01 |
-| `noaa-gfs-forecast`, `noaa-gfs-forecast-virtual` ★ | 0.25° | 1 | 16 days | 2021-05-01 |
+| `noaa-gefs-forecast-35-day-0-5-degree-virtual` (slow) | 0.5° | 31 | 35 days | 2020-10-01 |
+| `noaa-gefs-forecast-16-day-0-5-degree-virtual` (slow) | 0.5° | 31 | 16 days | 2020-10-01 |
+| `noaa-gefs-forecast-10-day-0-25-degree-virtual` (slow) | 0.25° | 31 | 10 days | 2020-10-01 |
+| `noaa-gfs-forecast`, `noaa-gfs-forecast-virtual` (slow) | 0.25° | 1 | 16 days | 2021-05-01 |
 | `google-weathernext2-forecast-historical-virtual` | 0.25° | 64 | 15 days | 2022-01-01, last 2024-12-31 |
 | `google-weathernext2-forecast-operational-virtual` | 0.25° | 64 | 15 days | 2025-01-01 |
 | `google-weathernext3-forecast-15-day-0-1-degree-virtual`, `google-weathernext3-forecast-48-hour-0-1-degree-virtual` | 0.1° | mean and percentiles | 15 days / 48 h | 2026-01-01 |
@@ -62,13 +64,13 @@ uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py --dataset ID --list-variables
 | `ucsb-chc-chirps-analysis-preliminary` (land, 60°S–60°N) | 0.05° | 2025-01-01 |
 | `nasa-imerg-analysis-early`, `nasa-imerg-analysis-late` | 0.1° | 1998-01-01 |
 | `noaa-gefs-analysis` | 0.25° | 2000-01-01 |
-| `noaa-gefs-analysis-0-25-degree-virtual` ★ | 0.25° | 2020-10-01 |
-| `noaa-gfs-analysis`, `noaa-gfs-analysis-virtual` ★ | 0.25° | 2021-05-01 |
+| `noaa-gefs-analysis-0-25-degree-virtual` (slow) | 0.25° | 2020-10-01 |
+| `noaa-gfs-analysis`, `noaa-gfs-analysis-virtual` (slow) | 0.25° | 2021-05-01 |
 | `noaa-mrms-conus-analysis-hourly` (CONUS) | 0.01° | 2014-11-01 |
 
 **CHIRPS:** the final id is the validated record; the preliminary id holds the later days. For a window that runs past the last final day (a final fetch past it warns which days it covers), fetch the final id up to that day and the preliminary id for the days after, then join them along `time` with `concat`.
 
-★ **Virtual ids** read the provider's original files in place and carry many more fields (`--list-variables`). Their precipitation totals are written as `mm day-1` rates, matching the plain id on the same row; `-v precip` picks it. Virtual analysis ids store precipitation as totals over 1-6 h buckets and refuse it (exit 2): use `noaa-gfs-analysis` or `noaa-gefs-analysis`. Prefer the plain (non-virtual) id whenever it has the init, grid, leads and fields you need: virtual ids keep the provider's file layout, often one whole-globe chunk per member, lead and field, so a `--bbox` does not shrink the read and fetches are slower and use more memory. Use a virtual id only for what the plain id lacks.
+**Virtual ids** read the provider's original files in place and carry many more fields (`--list-variables`). Their precipitation totals are written as `mm day-1` rates, matching the plain id on the same row; `-v precip` picks it. Virtual analysis ids store precipitation as totals over 1-6 h buckets and refuse it (exit 2): use `noaa-gfs-analysis` or `noaa-gefs-analysis`.
 
 **Rejected ids** (projected grids, exit 2): HRRR, `eccc-hrdps-forecast`, `noaa-rrfs-*`, `noaa-refs-*`, `noaa-rtma-*`, `noaa-urma-*`.
 
