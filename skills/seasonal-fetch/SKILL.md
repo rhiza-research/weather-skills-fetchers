@@ -52,6 +52,7 @@ uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py --model MODEL --date YYYY-MM-01 --ta
 - A model's newest month appears at IRI some days after the NMME delivery on the 8th, and not every model is on time. A missing init exits 1 and names the model's latest init.
 - Hindcast years that span two of a model's streams with different ensemble sizes exit 2; narrow `--hindcast` to one stream's years.
 - A season beyond the model's last lead exits 2.
+- The model list and IRI stream layout follow ACCORD's [acmadDL](https://github.com/ACMAD-Niamey/acmadDL) (MIT, © accord-research).
 
 ### Example
 

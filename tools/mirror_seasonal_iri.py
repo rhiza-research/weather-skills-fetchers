@@ -4,7 +4,8 @@ Each store keeps IRI's own layout for one stream and variable (the raw L, M, Y, 
 each init month's first day, since IRI's 360-day month counts do not decode), one init
 and one lead per chunk, at seasonal-fetch's ``mirror_url`` under
 --dest. Runs resume: inits already in a store are skipped. Inits from the current
-month are left to IRI, which may still be adding members.
+month are left to IRI, which may still be adding members. Adapted from the NMME mirror
+script in ACCORD's acmadDL (https://github.com/ACMAD-Niamey/acmadDL, MIT, © accord-research).
 
   uv run --with xarray --with netcdf4 --with zarr --with gcsfs --with weather-skills-core \\
       tools/mirror_seasonal_iri.py --dest gs://sheerwater-public-datalake/seasonal/iri [--model ccsm4 ...]

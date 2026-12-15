@@ -8,7 +8,10 @@
 #   "aiohttp",
 # ]
 # ///
-"""Fetch NMME or C3S seasonal forecasts and hindcasts (season means) as a weather-skills Zarr."""
+"""Fetch NMME or C3S seasonal forecasts and hindcasts (season means) as a weather-skills Zarr.
+
+The model list and IRI stream layout follow ACCORD's acmadDL (https://github.com/ACMAD-Niamey/acmadDL, MIT, © accord-research).
+"""
 
 import sys
 import time
