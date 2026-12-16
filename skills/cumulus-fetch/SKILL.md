@@ -5,7 +5,7 @@ license: MIT
 compatibility: Requires Python 3.12 and uv. Reads private Zarr stores from Azure Blob italynorthdata/data/live_forecasts/global_model/aurora_s2s/utmost-plane-16dd148fe73d4cbb9/zarr/total_precipitation_24h_acc_imerg_0p25 via adlfs. Requires AZURE_STORAGE_SAS_TOKEN (a read SAS with list and read, sp=rl).
 allowed-tools: Bash(uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py *)
 metadata:
-  version: "0.0.13"
+  version: "0.0.14"
   catalog-group: fetchers
   variables: "precip"
   required-env: "AZURE_STORAGE_SAS_TOKEN"
@@ -44,6 +44,7 @@ uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py --probe-latest [DATASET]
 ### Notes
 - The container is private. Set `AZURE_STORAGE_SAS_TOKEN` (a read SAS with list and read, `sp=rl`) before the first call, including `--probe-latest`. A leading `?` or a full blob URL is accepted. Never print the value. When it is not set the workspace has no Cumulus access: say so and use another forecast instead of retrying.
 - An init still being written can lack its last leads: those are dropped with a `WARNING` on stderr, never padded. An init with no data in the bbox exits 1; pass an earlier `--date`. With windows, a short init keeps its missing leads as NaN (not filled) with a `WARNING` naming it, and an init with no data stays all NaN.
+- Training years: the Cumulus base model is trained on data up to 2020, fine-tuned up to 2024, and fine-tuned again through 2026 for the live forecast. The live forecast therefore has no held-out years before 2026-09-01. When scoring Cumulus hindcasts (hindcast-fetch `cumulus`), years before 2020 are in its training data and flatter its scores; score 2020 onward for a fair comparison.
 - Window size: each init is loaded for the bbox, then the inits are joined, so memory is about inits × 30 members × 46 leads × grid cells × 4 bytes, doubled while joining. A country-size box at 0.25° (Kenya) is about 9 MB per init, so a season of daily inits is about 1 GB; keep a window under about 100 inits there, and always pass `--bbox` with windows.
 
 ### Example
