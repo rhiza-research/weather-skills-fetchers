@@ -48,8 +48,8 @@ uv run ${CLAUDE_SKILL_DIR}/scripts/fetch.py --model MODEL --date YYYY-MM-01 --ta
 - The model's native 1° grid, longitude `[-180, 180)`. Stamped `weather_skills_source=iri:<model>`.
 
 ### Notes
-- Inits come from the Zarr mirror where it holds them and the request lies inside its box (40°N–40°S, 20°W–55°E); everything else, including the newest init month, comes from IRI.
-- A model's newest month appears at IRI some days after the NMME delivery on the 8th, and not every model is on time. A missing init exits 1 and names the model's latest init.
+- Inits come from the Zarr mirror where it holds them and the request lies inside its box (40°N–40°S, 20°W–55°E; a box across the dateline never does); everything else, including the newest init month, comes from IRI.
+- A model's newest month appears at IRI some days after the NMME delivery on the 8th, and not every model is on time. A missing init exits 1 and names the model's latest init. IRI lists some inits it holds no data for (SPEAR in parts of 2025–26); these count as missing.
 - Hindcast years that span two of a model's streams with different ensemble sizes exit 2; narrow `--hindcast` to one stream's years.
 - A season beyond the model's last lead exits 2.
 - The model list and IRI stream layout follow ACCORD's [acmadDL](https://github.com/ACMAD-Niamey/acmadDL) (MIT, © accord-research).

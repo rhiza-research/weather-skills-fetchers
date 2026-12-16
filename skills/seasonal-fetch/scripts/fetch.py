@@ -88,31 +88,17 @@ def mirror_url(path, var):
 
 
 def init_months(s):
-    """IRI ``S`` values (months or days since a date) → datetime64[M] init months."""
+    """``S`` values → datetime64[M] init months: IRI counts months, the mirror days."""
     import numpy as np
 
     units = s.attrs.get("units", "")
     step, _, origin = units.partition(" since ")
-    values = np.asarray(s.values, dtype=float)
+    values = np.floor(np.asarray(s.values, dtype=float) + 1e-6).astype(int)
     if step == "months":
-        return np.datetime64(origin[:7], "M") + np.floor(values + 1e-6).astype(int)
-    per_day = {"days": 1, "hours": 24, "minutes": 1440, "seconds": 86400}.get(step)
-    if per_day is None or not origin:
-        raise DataError(f"unexpected IRI S units {units!r}")
-    days = np.datetime64(origin[:10], "D") + np.floor(values / per_day + 1e-6).astype(
-        "timedelta64[D]"
-    )
-    return days.astype("datetime64[M]")
-
-
-def _season(target):
-    """Month initials (MAM, JJAS, OND, DJF) → list of month numbers."""
-    pos = _MONTHS.find(target.upper())
-    if not 2 <= len(target) <= 12 or pos < 0:
-        raise UsageError(
-            f"--target {target!r} is not consecutive month initials such as MAM, JJAS or OND"
-        )
-    return [(pos + i) % 12 + 1 for i in range(len(target))]
+        return np.datetime64(origin[:7], "M") + values
+    if step == "days":
+        return (np.datetime64(origin[:10], "D") + values).astype("datetime64[M]")
+    raise DataError(f"unexpected S units {units!r}")
 
 
 def _with_retry(label, fn):
@@ -121,9 +107,7 @@ def _with_retry(label, fn):
             return fn()
         except (OSError, RuntimeError) as exc:  # IRI drops DAP transfers under load
             if attempt == len(_RETRY_SLEEPS_S):
-                raise DataError(
-                    f"IRI kept failing for {label} ({exc}); retry in a few minutes"
-                ) from exc
+                raise DataError(f"{label} kept failing ({exc}); retry in a few minutes") from exc
             print(f"{label}: {exc}; retrying", file=sys.stderr)
             time.sleep(_RETRY_SLEEPS_S[attempt])
 
@@ -146,17 +130,6 @@ def _box_runs(lat, lon, bbox):
     return slice(int(yi[0]), int(yi[-1]) + 1), [
         slice(int(r[0]), int(r[-1]) + 1) for r in np.split(xi, breaks)
     ]
-
-
-def _read(src, var, s_idx, leads, bbox):
-    """One stream's inits ``s_idx`` and leads ``leads`` over ``bbox`` (or everything), loaded."""
-    import xarray as xr
-
-    da = src[var].isel(S=s_idx, L=leads)
-    if bbox is None:
-        return da.load()
-    y, x_runs = _box_runs(src["Y"].values, src["X"].values, bbox)
-    return xr.concat([da.isel(Y=y, X=x).load() for x in x_runs], dim="X")
 
 
 @weather_skill(name="seasonal-fetch", version=_SKILL_VERSION)
@@ -185,7 +158,12 @@ def fetch(model, date, target, hindcast, bbox, variable, **kwargs):
         raise UsageError(
             f"--date is the init month's first day (YYYY-MM-01), got {date.isoformat()}"
         )
-    months = _season(target)
+    pos = _MONTHS.find(target.upper())
+    if not 2 <= len(target) <= 12 or pos < 0:
+        raise UsageError(
+            f"--target {target!r} is not consecutive month initials such as MAM, JJAS or OND"
+        )
+    months = [(pos + i) % 12 + 1 for i in range(len(target))]
     lead0 = (months[0] - date.month) % 12
     leads_wanted = [lead0 + i for i in range(len(months))]
     init = np.datetime64(f"{date.year:04d}-{date.month:02d}", "M")
@@ -201,38 +179,32 @@ def fetch(model, date, target, hindcast, bbox, variable, **kwargs):
 
     streams, names = MODELS[model]
     var = names[variable]
-    in_mirror_box = bbox is not None and (
-        bbox[0] <= MIRROR_BBOX[0]
-        and bbox[2] >= MIRROR_BBOX[2]
-        and bbox[1] >= MIRROR_BBOX[1]
-        and bbox[3] <= MIRROR_BBOX[3]
+    bbox = bbox or (90.0, -180.0, -90.0, 180.0)
+    north, west, south, east = bbox
+    # A box crossing the dateline (west > east) is never inside the mirror's box.
+    in_mirror_box = (
+        north <= MIRROR_BBOX[0]
+        and south >= MIRROR_BBOX[2]
+        and MIRROR_BBOX[1] <= west <= east <= MIRROR_BBOX[3]
     )
     pieces, todo, latest = [], list(inits), None
     for path in streams:
         if not todo:
             break
-        sources = []
-        if in_mirror_box:
-            try:
-                sources.append(
-                    (
-                        "mirror",
-                        xr.open_dataset(
-                            mirror_url(path, var), engine="zarr", chunks=None, decode_times=False
-                        ),
-                    )
-                )
-            except Exception as exc:  # noqa: BLE001 -- the mirror is a shortcut; IRI has everything
-                print(
-                    f"mirror {mirror_url(path, var)} unavailable ({type(exc).__name__}); reading IRI",
-                    file=sys.stderr,
-                )
-        sources.append(("iri", None))
-        for name, src in sources:
+        sources = [("mirror", mirror_url(path, var))] if in_mirror_box else []
+        for name, url in [*sources, ("iri", iri_url(path, var))]:
             if not todo:
                 break
-            if src is None:
-                url = iri_url(path, var)
+            if name == "mirror":
+                try:
+                    src = xr.open_dataset(url, engine="zarr", chunks=None, decode_times=False)
+                except Exception as exc:  # noqa: BLE001 -- the mirror is a shortcut; IRI has everything
+                    print(
+                        f"mirror {url} unavailable ({type(exc).__name__}); reading IRI",
+                        file=sys.stderr,
+                    )
+                    continue
+            else:
                 # No dask chunking: chunked OPeNDAP reads return zeros.
                 src = _with_retry(
                     url, lambda url=url: xr.open_dataset(url, engine="netcdf4", decode_times=False)
@@ -255,20 +227,25 @@ def fetch(model, date, target, hindcast, bbox, variable, **kwargs):
                 )
             s_idx = [int(np.where(s_months == m)[0][0]) for m in have]
             print(f"{model}: {len(have)} init(s) from {name} {path}", file=sys.stderr)
+            y, x_runs = _box_runs(src["Y"].values, src["X"].values, bbox)
+            da = src[var].isel(S=s_idx, L=lead_pos, Y=y)
             da = _with_retry(
-                f"{model} {path}",
-                lambda src=src, s_idx=s_idx, lead_pos=lead_pos: _read(
-                    src, var, s_idx, lead_pos, bbox
+                f"{model} {name} {path}",
+                lambda da=da, x_runs=x_runs: xr.concat(
+                    [da.isel(X=x).load() for x in x_runs], dim="X"
                 ),
             )
             da = da.assign_coords(S=("S", np.array(have, dtype="datetime64[ns]")))
-            pieces.append(da.mean("L", skipna=False, keep_attrs=True))
-            todo = [m for m in todo if m not in have]
+            # IRI lists some inits it holds no data for; leave those to the next source, or the error below.
+            empty = da.isnull().all([d for d in da.dims if d != "S"]).values
+            if not empty.all():
+                pieces.append(da.isel(S=~empty).mean("L", skipna=False, keep_attrs=True))
+            todo = [m for m in todo if m not in have or m in np.array(have)[empty]]
 
     if todo:
         raise DataError(
-            f"{model} has no {variable} for init(s) {', '.join(str(m) for m in todo)}; its latest init at IRI "
-            f"is {latest}"
+            f"{model} has no {variable} data for init(s) {', '.join(str(m) for m in todo)}; its latest init "
+            f"at IRI is {latest}"
         )
     members = {p.sizes.get("M") for p in pieces}
     if len(members) > 1:

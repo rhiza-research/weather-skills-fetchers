@@ -31,18 +31,32 @@ INITS_PER_WRITE = 12
 
 
 def mirror_stream(path, var, dest, bbox):
+    import fsspec
+
     store = F.mirror_url(path, var).replace(F.MIRROR, dest.rstrip("/"))
-    src = xr.open_dataset(F.iri_url(path, var), engine="netcdf4", decode_times=False)
+    url = F.iri_url(path, var)
+    src = F._with_retry(url, lambda: xr.open_dataset(url, engine="netcdf4", decode_times=False))
     months = F.init_months(src["S"])
     this_month = np.datetime64(dt.date.today().strftime("%Y-%m"), "M")
-    try:
-        done = set(F.init_months(xr.open_zarr(store, decode_times=False)["S"]).tolist())
-    except (FileNotFoundError, KeyError, ValueError):
-        done = set()
+    fs, root = fsspec.core.url_to_fs(store)
+    # Only a store that is not there starts afresh: a store that fails to open stops the run.
+    exists = fs.exists(f"{root}/zarr.json")
+    stored = xr.open_zarr(store, decode_times=False) if exists else None
+    # Unwritten init dates read back as fill values, out of order (an append cut off midway).
+    if exists and not (np.diff(stored["S"].values.astype(float)) > 0).all():
+        raise SystemExit(f"{store} has init dates out of order or unwritten: rewrite it")
+    done = F.init_months(stored["S"]).tolist() if exists else []
     todo = [i for i, m in enumerate(months) if m < this_month and m.tolist() not in done]
     if done and todo and months[todo[0]].tolist() < max(done):
         raise SystemExit(
             f"{store} lacks inits before its last one; appends must stay in S order: rewrite it"
+        )
+    batches = [todo[k : k + INITS_PER_WRITE] for k in range(0, len(todo), INITS_PER_WRITE)]
+    # A run stopped mid-append leaves unwritten chunks, which read as NaN: copy that batch again in place.
+    last = stored[var].isel(S=slice(-INITS_PER_WRITE, None), L=0) if exists else None
+    if exists and last.isnull().all([d for d in last.dims if d != "S"]).any():
+        batches.insert(
+            0, [i for i, m in enumerate(months) if m.tolist() in done[-INITS_PER_WRITE:]]
         )
     print(
         f"{path}/.{var} -> {store}: {len(todo)} of {len(months)} inits to copy",
@@ -50,32 +64,30 @@ def mirror_stream(path, var, dest, bbox):
         flush=True,
     )
     y, x_runs = F._box_runs(src["Y"].values, src["X"].values, bbox)
-    for start in range(0, len(todo), INITS_PER_WRITE):
-        batch = todo[start : start + INITS_PER_WRITE]
-        s = slice(batch[0], batch[-1] + 1)  # todo is contiguous: every init before this month
+    for batch in batches:
+        s = slice(batch[0], batch[-1] + 1)  # batches are contiguous: every init before this month
         t0 = time.time()
-        for attempt in range(4):
-            try:
-                piece = xr.concat([src[[var]].isel(S=s, Y=y, X=x).load() for x in x_runs], dim="X")
-                break
-            except (OSError, RuntimeError) as exc:  # IRI drops DAP transfers under load
-                if attempt == 3:
-                    raise
-                print(f"  {months[batch[0]]}: {exc}; retrying", file=sys.stderr, flush=True)
-                time.sleep(15 * (attempt + 1))
+        piece = F._with_retry(
+            f"{url} {months[batch[0]]}",
+            lambda s=s: xr.concat([src[[var]].isel(S=s, Y=y, X=x).load() for x in x_runs], dim="X"),
+        )
         piece = piece.assign_coords(
             S=("S", months[s].astype("datetime64[ns]"), {"long_name": "Forecast Start Time"})
         )
         for name in piece.variables:
             piece[name].encoding = {}
-        if not done:
+        if not exists:
             chunks = tuple(1 if d in ("S", "L") else piece.sizes[d] for d in piece[var].dims)
             encoding = {
                 var: {"chunks": chunks},
                 "S": {"units": "days since 1960-01-01", "calendar": "standard"},
             }
             piece.to_zarr(store, mode="w", consolidated=True, encoding=encoding)
-            done.add(months[batch[0]].tolist())
+            exists = True
+        elif months[batch[0]].tolist() in done:
+            n = len(done)
+            piece = piece.drop_vars([v for v in piece.variables if "S" not in piece[v].dims])
+            piece.to_zarr(store, region={"S": slice(n - len(batch), n)})
         else:
             piece.to_zarr(store, append_dim="S", consolidated=True)
         print(
