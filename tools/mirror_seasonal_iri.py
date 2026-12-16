@@ -27,7 +27,7 @@ _spec = importlib.util.spec_from_file_location(
 F = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(F)
 
-INITS_PER_WRITE = 12
+MB_PER_WRITE = 25  # raw size of one IRI read; decoding it holds a few copies in memory
 
 
 def mirror_stream(path, var, dest, bbox):
@@ -51,19 +51,19 @@ def mirror_stream(path, var, dest, bbox):
         raise SystemExit(
             f"{store} lacks inits before its last one; appends must stay in S order: rewrite it"
         )
-    batches = [todo[k : k + INITS_PER_WRITE] for k in range(0, len(todo), INITS_PER_WRITE)]
+    y, x_runs = F._box_runs(src["Y"].values, src["X"].values, bbox)
+    cells = sum(x.stop - x.start for x in x_runs) / src.sizes["X"]
+    per_write = max(1, int(MB_PER_WRITE * 1e6 // (src[var].isel(S=0, Y=y).nbytes * cells)))
+    batches = [todo[k : k + per_write] for k in range(0, len(todo), per_write)]
     # A run stopped mid-append leaves unwritten chunks, which read as NaN: copy that batch again in place.
-    last = stored[var].isel(S=slice(-INITS_PER_WRITE, None), L=0) if exists else None
+    last = stored[var].isel(S=slice(-per_write, None), L=0) if exists else None
     if exists and last.isnull().all([d for d in last.dims if d != "S"]).any():
-        batches.insert(
-            0, [i for i, m in enumerate(months) if m.tolist() in done[-INITS_PER_WRITE:]]
-        )
+        batches.insert(0, [i for i, m in enumerate(months) if m.tolist() in done[-per_write:]])
     print(
         f"{path}/.{var} -> {store}: {len(todo)} of {len(months)} inits to copy",
         file=sys.stderr,
         flush=True,
     )
-    y, x_runs = F._box_runs(src["Y"].values, src["X"].values, bbox)
     for batch in batches:
         s = slice(batch[0], batch[-1] + 1)  # batches are contiguous: every init before this month
         t0 = time.time()
